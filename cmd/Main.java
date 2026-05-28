@@ -10,8 +10,8 @@ public class Main {
 	private static final byte[] P3VA = { 0x50, 0x33, 0x56, 0x41 };
 	private static int getHeaderAddr(RandomAccessFile pak) throws IOException {
 		byte[] input = new byte[4];
-		//for performance reasons, only the first 4 KiBs of the file are read
-		int finalPos = -1, sampleSize = 4096;
+		//for performance reasons, only the first quarter of the file is read
+		int finalPos = -1, sampleSize = (int) pak.length() / 4;
 		byte[] sample = new byte[sampleSize];
 		pak.read(sample);
 		for (int pos = 0; pos < sampleSize; pos += 4) {
@@ -25,6 +25,8 @@ public class Main {
 	}
 	private static int exportVags(Path out, RandomAccessFile pak, int addr) throws IOException {
 		if (addr < 0) return -1;
+		pak.seek(4);
+		int startVagData = pak.readInt() * 4;
 		pak.seek(addr + 4);
 		String folderName = out.toFile().getName();
 		int sizeHeaderRemains = pak.readInt();
@@ -42,12 +44,13 @@ public class Main {
 			vagFreq[vagCnt] = pak.readInt();
 			vagSize[vagCnt] = pak.readInt();
 			byte[] vagBytes = new byte[vagSize[vagCnt]];
-			pak.seek(addr + sizeIndexData + 48 + vagPos[vagCnt]);
+			pak.seek(startVagData + vagPos[vagCnt]);
 			pak.read(vagBytes);
 			//add zeroes before file name based on the number of VAGs
-			int maxNumDigits = getNumDigits(numVags);
+			int currNumDigits = getNumDigits(vagCnt), maxNumDigits = getNumDigits(numVags);
+			if (vagCnt == 0) currNumDigits++;
 			String vagName = "", zeroes = "";
-			for (int d = 0; d < maxNumDigits - getNumDigits(vagCnt); d++) zeroes += "0";
+			for (int d = 0; d < maxNumDigits - currNumDigits; d++) zeroes += "0";
 			vagName = folderName.replace("ps3", "sfx_") + zeroes + vagCnt + ".vag";
 			//write header info (useful for Awave Studio and Sparking Studio)
 			RandomAccessFile vag = new RandomAccessFile(out.resolve(vagName).toString(), "rw");
@@ -79,7 +82,7 @@ public class Main {
 		return cnt;
 	}
 	public static void main(String[] args) {
-		String helpText ="USAGE: java -jar p3va-unpack.jar \"path/to/pak\"";
+		String helpText ="USAGE: java -jar p3va-unpack.jar \"path/to/folder/with/paks\"";
 		File[] pakFiles = null;
 		//check for arguments
 		if (args.length > 0) {
